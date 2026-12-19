@@ -39,4 +39,12 @@ CLAUDE.local.md
 .claude/
 .impeccable/
 
+# Android build outputs & copied web assets
+mobile/android/local.properties
+mobile/android/.gradle/
+mobile/android/**/build/
+mobile/android/app/src/main/jniLibs/
+mobile/android/app/src/main/assets/web/
+
+
 

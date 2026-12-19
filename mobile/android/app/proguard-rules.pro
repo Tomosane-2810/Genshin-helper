@@ -1,0 +1,2 @@
+-keep class com.genshinhelper.mobile.NativeBridge { *; }
+-keep class com.genshinhelper.mobile.WebMapController$GhJsBridge { *; }

@@ -142,6 +142,21 @@ impl AppPaths {
         }
     }
 
+    /// Explicit mobile sandbox layout (`files_dir` for persistent data/config, `cache_dir` for
+    /// evictable tile/overlay/index caches). Never reads desktop env vars.
+    pub fn for_mobile(files_dir: PathBuf, cache_dir: PathBuf) -> Self {
+        Self {
+            mode: RuntimeMode::Installed,
+            config_path: files_dir.join("config.json"),
+            diagnostics_dir: files_dir.join("diagnostics"),
+            data_dir: files_dir.join("data"),
+            tiles_dir: cache_dir.join("tiles"),
+            ug_overlays_dir: cache_dir.join("ug_overlays"),
+            cache_dir,
+            dev_data_dir: None,
+        }
+    }
+
     pub fn config_dir(&self) -> &Path {
         self.config_path.parent().unwrap_or_else(|| Path::new("."))
     }
@@ -613,5 +628,20 @@ mod tests {
         assert_eq!(find_repo_root(Path::new(r"C:\")), None);
 
         let _ = std::fs::remove_dir_all(&fake_repo);
+    }
+
+    #[test]
+    fn mobile_paths_stay_inside_sandbox_dirs() {
+        let files = PathBuf::from("/data/user/0/com.genshinhelper.mobile/files");
+        let cache = PathBuf::from("/data/user/0/com.genshinhelper.mobile/cache");
+        let p = AppPaths::for_mobile(files.clone(), cache.clone());
+        assert_eq!(p.mode, RuntimeMode::Installed);
+        assert_eq!(p.dev_data_dir, None);
+        assert!(p.config_path.starts_with(&files));
+        assert!(p.diagnostics_dir.starts_with(&files));
+        assert!(p.data_dir.starts_with(&files));
+        assert!(p.tiles_dir.starts_with(&cache));
+        assert!(p.ug_overlays_dir.starts_with(&cache));
+        assert_eq!(p.cache_dir, cache);
     }
 }

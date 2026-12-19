@@ -1,3 +1,5 @@
+#![cfg_attr(not(feature = "win32-host"), allow(dead_code, unused_imports))]
+
 //! Native Floating Live Radar Map (60 FPS) — pure-Rust `tiny-skia` + `WS_EX_LAYERED`
 //! click-through overlay styled to harmonize with Genshin Impact's celestial UI.
 //!
@@ -14,6 +16,7 @@
 //!   the top-left minimap/Paimon CV zones, even when OBS/Discord `capture_visible` is enabled.
 
 use crate::fonts::{FontWeightRole, HudFonts, TextAlign, TextEffect, TextStyle};
+#[cfg(feature = "win32-host")]
 use crate::layered::{
     LayeredHandler, LayeredWindowConfig, LayeredWindowCtx, LayeredWindowHost, join_with_timeout,
     query_monitor_bounds,
@@ -38,12 +41,18 @@ use tiny_skia::{
     Color, FillRule, FilterQuality, LineCap, LineJoin, Mask, Paint, PathBuilder, Pixmap,
     PixmapPaint, Stroke, Transform,
 };
+#[cfg(feature = "win32-host")]
 use windows::Win32::Foundation::POINT;
+#[cfg(feature = "win32-host")]
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, WM_APP};
 
+#[cfg(feature = "win32-host")]
 pub const WM_APP_RADAR_UPDATE: u32 = WM_APP + 41;
+#[cfg(feature = "win32-host")]
 pub const WM_APP_RADAR_HIDE: u32 = WM_APP + 42;
+#[cfg(feature = "win32-host")]
 pub const WM_APP_RADAR_EDIT: u32 = WM_APP + 43;
+#[cfg(feature = "win32-host")]
 pub const WM_APP_RADAR_ASSET_READY: u32 = WM_APP + 44;
 
 pub const TIMER_ID_RADAR_ANIM: usize = 301;
@@ -76,11 +85,17 @@ const RADAR_ZOOM_WHEEL_STEP: f64 = 0.18;
 const RADAR_PIN_SCALE: f32 = 0.72;
 const RADAR_WAYPOINT_SCALE: f32 = 0.64;
 
+#[cfg(feature = "win32-host")]
 const _: () = assert!(WM_APP_RADAR_UPDATE != crate::layered::CAPTURE_AFFINITY_MSG);
+#[cfg(feature = "win32-host")]
 const _: () = assert!(WM_APP_RADAR_HIDE != crate::layered::CAPTURE_AFFINITY_MSG);
+#[cfg(feature = "win32-host")]
 const _: () = assert!(WM_APP_RADAR_EDIT != crate::layered::CAPTURE_AFFINITY_MSG);
+#[cfg(feature = "win32-host")]
 const _: () = assert!(WM_APP_RADAR_ASSET_READY != crate::layered::CAPTURE_AFFINITY_MSG);
+#[cfg(feature = "win32-host")]
 const _: () = assert!(TIMER_ID_RADAR_ANIM != crate::layered::TIMER_ID_WDA_REFRESH);
+#[cfg(feature = "win32-host")]
 const _: () = assert!(TIMER_ID_RADAR_LEASE != crate::layered::TIMER_ID_WDA_REFRESH);
 
 /// Compact pin entry parsed once from `/lan_pins` (zero JSON parsing on the 60 Hz render thread).
@@ -788,6 +803,7 @@ impl RadarShared {
     }
 }
 
+#[cfg(feature = "win32-host")]
 fn radar_window_config(screen_offset: (i32, i32)) -> LayeredWindowConfig {
     LayeredWindowConfig {
         class_prefix: "GenshinHelperRadarMap",
@@ -1062,6 +1078,7 @@ impl RadarUiState {
         }
     }
 
+    #[cfg(feature = "win32-host")]
     fn ensure_anim_timer(&mut self, ctx: &LayeredWindowCtx<'_>, want: bool) {
         if want && !self.anim_timer_active {
             ctx.set_timer(TIMER_ID_RADAR_ANIM, RADAR_ANIM_TICK_MS);
@@ -1073,6 +1090,7 @@ impl RadarUiState {
         }
     }
 
+    #[cfg(feature = "win32-host")]
     fn ensure_lease_timer(&mut self, ctx: &LayeredWindowCtx<'_>, want: bool) {
         if want && !self.lease_timer_active {
             ctx.set_timer(TIMER_ID_RADAR_LEASE, RADAR_LEASE_CHECK_MS);
@@ -1083,6 +1101,7 @@ impl RadarUiState {
         }
     }
 
+    #[cfg(feature = "win32-host")]
     fn hide_clean(&mut self, ctx: &mut LayeredWindowCtx<'_>) {
         self.ensure_anim_timer(ctx, false);
         self.ensure_lease_timer(ctx, false);
@@ -1161,6 +1180,7 @@ impl RadarUiState {
         (rx, ry, body_deg, cam_deg)
     }
 
+    #[cfg(feature = "win32-host")]
     fn step_and_render(&mut self, ctx: &mut LayeredWindowCtx<'_>, force_redraw: bool) {
         let (frame, edit_mode, rel_rect, zoom, base_opacity, want_cap) = {
             let mut g = self.shared.lock().unwrap_or_else(|e| e.into_inner());
@@ -2320,6 +2340,7 @@ impl RadarUiState {
         );
     }
 
+    #[cfg(feature = "win32-host")]
     fn persist_layout(&self, rect: Option<RectI32>) {
         let (rel, zoom, opacity) = {
             let mut g = self.shared.lock().unwrap_or_else(|e| e.into_inner());
@@ -2343,6 +2364,7 @@ impl RadarUiState {
     }
 }
 
+#[cfg(feature = "win32-host")]
 impl LayeredHandler for RadarUiState {
     fn on_app_message(
         &mut self,
@@ -2463,6 +2485,7 @@ impl LayeredHandler for RadarUiState {
 // Public Controller Handle (Created ONLY when Radar is ON, Dropped when OFF!)
 // ---------------------------------------------------------------------------
 
+#[cfg(feature = "win32-host")]
 pub struct RadarMapController {
     host: Arc<LayeredWindowHost>,
     shared: Arc<Mutex<RadarShared>>,
@@ -2473,6 +2496,7 @@ pub struct RadarMapController {
     closed: AtomicBool,
 }
 
+#[cfg(feature = "win32-host")]
 impl RadarMapController {
     pub fn new(
         assets: Arc<dyn RadarAssetSource>,
@@ -2881,6 +2905,7 @@ impl RadarMapController {
     }
 }
 
+#[cfg(feature = "win32-host")]
 impl Drop for RadarMapController {
     fn drop(&mut self) {
         self.close();
@@ -2899,6 +2924,7 @@ pub struct HeadlessRadarRenderer {
 /// Off-screen drawing state of one [`RadarMapController`] (see
 /// [`RadarMapController::render_offscreen`]): the motion smoothing and scene lease, timed on the
 /// caller's clock.
+#[cfg(feature = "win32-host")]
 pub struct RadarOffscreen {
     renderer: HeadlessRadarRenderer,
     seen_scene_seq: u64,
@@ -4232,6 +4258,7 @@ mod tests {
         assert!((pos - 100.0).abs() < 0.5, "should converge closely: {pos}");
     }
 
+    #[cfg(feature = "win32-host")]
     #[test]
     fn radar_controller_offscreen_render_and_zero_overhead_teardown() {
         let assets = Arc::new(MockRadarAssets::new());
@@ -4857,6 +4884,7 @@ mod tests {
     /// Component check on a real offscreen window: Edit Mode with no scene presents the
     /// placeholder, the tracker's per-tick hide requests do not take it down, and leaving Edit
     /// Mode hides it.
+    #[cfg(feature = "win32-host")]
     #[test]
     fn radar_controller_edit_placeholder_survives_hide_requests() {
         let assets = Arc::new(MockRadarAssets::new());
@@ -4896,6 +4924,7 @@ mod tests {
         assert!(!ctrl.is_running());
     }
 
+    #[cfg(feature = "win32-host")]
     #[test]
     fn stale_wm_app_radar_edit_wparam_does_not_clobber_edit_mode() {
         let assets = Arc::new(MockRadarAssets::new());
@@ -4976,10 +5005,12 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "win32-host")]
     fn headless_radar(rel: Option<[f64; 4]>, opacity: f64) -> RadarMapController {
         RadarMapController::new_headless(Arc::new(MockRadarAssets::new()), rel, 0.24, opacity)
     }
 
+    #[cfg(feature = "win32-host")]
     #[test]
     fn headless_radar_draws_where_its_window_would_and_keeps_the_lease_on_the_callers_clock() {
         let rel = [0.0059, 0.5556, 0.216, 0.3861];
@@ -5024,6 +5055,7 @@ mod tests {
         ctrl.close();
     }
 
+    #[cfg(feature = "win32-host")]
     #[test]
     fn offscreen_radar_glides_by_the_callers_time_step_and_snaps_teleports() {
         // One step of `dt` seconds after a 4 m move: how far the drawn centre gets.

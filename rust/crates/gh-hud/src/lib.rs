@@ -5,20 +5,27 @@
 
 pub mod diag_annotate;
 pub mod fonts;
+#[cfg(feature = "win32-host")]
 pub mod layered;
+#[cfg(feature = "win32-host")]
 pub mod mmap_overlay;
 pub mod nav_hud;
 pub mod radar_map;
 pub(crate) mod star_dart;
+#[cfg(feature = "win32-host")]
 pub mod toast;
 
 pub use radar_map::{
-    RADAR_LEASE_MS, RADAR_MAX_SIZE, RADAR_MIN_SIZE, RadarAssetSource, RadarEditPlaceholder,
-    RadarLayoutCallback, RadarMapController, RadarPin, RadarRouteLeg, RadarScene, RadarTargetHint,
-    compute_default_radar_rect, parse_radar_pins_payload, radar_overlaps_cv_zones,
-    radar_rect_to_relative, resolve_radar_rect, underground_overlay_screen_box, world_to_radar_px,
+    DEFAULT_RADAR_ROUTE_COLOR, HeadlessRadarRenderer, RADAR_LEASE_MS, RADAR_MAX_SIZE,
+    RADAR_MIN_SIZE, RadarAssetSource, RadarEditPlaceholder, RadarLayoutCallback, RadarPin,
+    RadarRouteLeg, RadarScene, RadarTargetHint, compute_default_radar_rect,
+    parse_radar_pins_payload, radar_overlaps_cv_zones, radar_rect_to_relative, resolve_radar_rect,
+    underground_overlay_screen_box, world_to_radar_px,
 };
+#[cfg(feature = "win32-host")]
+pub use radar_map::{RadarMapController, RadarOffscreen};
 
+#[cfg(feature = "win32-host")]
 pub use mmap_overlay::{
     MMapEdgeArrow, MMapGuideScene, MMapGuideStage, MMapOverlayController, MMapOverlayMode, MMapPath,
     MMapTeleportMarker, parse_hex_rgba,
@@ -29,13 +36,50 @@ pub use nav_hud::{
     EDIT_TIMEOUT_S, GUIDE_IMAGE_MAX, GUIDE_ZOOM_MODES, GuideZoomMode, HudPalette, HudRenderMeta,
     HudRenderStats, LOCK_ON_DEG, LabelResolver, MAX_BADGE_CACHE_BYTES, MAX_CARD_CACHE_ENTRIES,
     MAX_GUIDE_CACHE_ENTRIES, MAX_RADAR_CACHE_ENTRIES, MAX_THUMB_CACHE_ENTRIES, NavHudConfig,
-    NavHudImageCache, NavHudRenderer, NavMiniHud, NavRenderOptions, POSITION_MODES,
-    POSITION_NOISE_M, PaletteColors, PositionChangedCallback, PositionMode, RADAR_RANGE_M,
-    RENDER_TICK_MS, ScalarSmoother, SpringAngleSmoother, THUMB_SIZE, TIMER_RENDER, WM_APP_CLOSE,
-    WM_APP_EDIT, WM_APP_HIDE, WM_APP_UPDATE, clean_floor_label, compute_hud_position,
-    finish_drag_to_custom, format_floor_tag, noise_deadband_deg, norm_custom_pos,
-    norm_guide_zoom_mode, norm_position_mode,
+    NavHudImageCache, NavHudRenderer, NavRenderOptions, POSITION_MODES, POSITION_NOISE_M,
+    PaletteColors, PositionChangedCallback, PositionMode, RADAR_RANGE_M, RENDER_TICK_MS,
+    ScalarSmoother, SpringAngleSmoother, THUMB_SIZE, TIMER_RENDER, clean_floor_label,
+    compute_hud_position, finish_drag_to_custom, format_floor_tag, noise_deadband_deg,
+    norm_custom_pos, norm_guide_zoom_mode, norm_position_mode,
 };
+#[cfg(feature = "win32-host")]
+pub use nav_hud::{NavMiniHud, WM_APP_CLOSE, WM_APP_EDIT, WM_APP_HIDE, WM_APP_UPDATE};
+
+pub(crate) fn build_rounded_rect_path(
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    radius: f32,
+) -> Option<tiny_skia::Path> {
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let r = radius.clamp(0.0, (w * 0.5).min(h * 0.5));
+    let mut pb = tiny_skia::PathBuilder::new();
+    if r <= 0.01 {
+        pb.move_to(x, y);
+        pb.line_to(x + w, y);
+        pb.line_to(x + w, y + h);
+        pb.line_to(x, y + h);
+        pb.close();
+        return pb.finish();
+    }
+    let k = 0.552_284_8 * r;
+    let x1 = x + w;
+    let y1 = y + h;
+    pb.move_to(x + r, y);
+    pb.line_to(x1 - r, y);
+    pb.cubic_to(x1 - r + k, y, x1, y + r - k, x1, y + r);
+    pb.line_to(x1, y1 - r);
+    pb.cubic_to(x1, y1 - r + k, x1 - r + k, y1, x1 - r, y1);
+    pb.line_to(x + r, y1);
+    pb.cubic_to(x + r - k, y1, x, y1 - r + k, x, y1 - r);
+    pb.line_to(x, y + r);
+    pb.cubic_to(x, y + r - k, x + r - k, y, x + r, y);
+    pb.close();
+    pb.finish()
+}
 
 use thiserror::Error;
 

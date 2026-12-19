@@ -17,7 +17,7 @@ cd Genshin-helper
 Copy-Item config.example.json config.json
 ```
 
-### 8-Crate Workspace Layout (`rust/crates/`: 7 Production + Dev-Only `gh-sim`)
+### 9-Crate Workspace Layout (`rust/crates/`: 7 Windows Production + Android `gh-mobile` + Dev-Only `gh-sim`)
 - `gh-core` (Tier 0 leaf): config, paths, atomic I/O, `.npy`/`.npz`, i18n (`assets/locales/*.json`), `ui_layout`, `multimap`, `assets`, `nav_controller`, `tsp_route`, `map_bridge`, `protocol`, `traits`
 - `gh-win32` (Tier 1): GDI `SRCCOPY` capture, `WH_KEYBOARD_LL`/`WH_MOUSE_LL` hotkeys, conflict advisor, game settings, WinRT OCR, tray, audio, window switcher, locale/mutex
 - `gh-net` (Tier 1): Sync Server (`127.0.0.1:8765`), LAN Companion (`0.0.0.0:8766`), HoYoLAB sync, HD tiles/overlays, Pin Guide fetcher
@@ -26,6 +26,7 @@ Copy-Item config.example.json config.json
 - `gh-host`: standalone `GenshinHelperHost.exe` Chrome Native Messaging binary
 - `gh-app`: `GenshinHelper.exe` main application binary
 - `gh-sim`: dev-only offline replay, frame-fixture, and QA simulation harness (`--profile cv-bench`; excluded from release installer)
+- `gh-mobile`: cross-platform mobile engine & Android `arm64-v8a` JNI bridge (`mobile/android/`, `gh-hud` with `default-features = false`)
 
 ### Build Cache & Dataset Hydration
 - Keep build artifacts out of `rust/target/` (`0` bytes in `rust/target/`). Configure `CARGO_TARGET_DIR` via root `/.cargo/config.toml` (gitignored, e.g. `C:\CargoTarget\Genshin-Helper`).

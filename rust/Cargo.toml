@@ -9,6 +9,7 @@ members = [
     "crates/gh-host",
     "crates/gh-app",
     "crates/gh-sim",
+    "crates/gh-mobile",
 ]
 
 [workspace.package]

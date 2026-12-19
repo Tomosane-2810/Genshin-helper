@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.GenshinHelper" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/gh_bg</item>
+        <item name="android:statusBarColor">@color/gh_panel</item>
+        <item name="android:navigationBarColor">@color/gh_bg</item>
+        <item name="android:colorAccent">@color/gh_gold</item>
+        <item name="colorPrimary">@color/gh_panel</item>
+        <item name="colorPrimaryDark">@color/gh_bg</item>
+        <item name="colorAccent">@color/gh_gold</item>
+    </style>
+</resources>

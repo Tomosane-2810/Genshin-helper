@@ -44,6 +44,8 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc, oneshot, watch};
 
 pub const MAX_HTTP_BODY_BYTES: usize = 32 * 1024;
+/// Embedded mobile-ready LAN Companion HTML UI reused by `gh-mobile` Low-RAM map mode.
+pub const LAN_COMPANION_UI_HTML: &str = include_str!("lan_companion_ui.html");
 pub const MAX_WS_PAYLOAD_BYTES: usize = 64 * 1024;
 pub const SLOW_CLIENT_BUFFER_LIMIT_BYTES: usize = 256 * 1024;
 const MAX_REMOTE_TILE_BYTES: usize = 1_000_000;
@@ -886,7 +888,7 @@ pinEl.addEventListener('keydown', e => { if (e.key === 'Enter') submitPin(); });
 
 fn render_companion_html(token: &str) -> String {
     let safe_token_json = serde_json::to_string(token).unwrap_or_else(|_| "\"\"".to_owned());
-    include_str!("lan_companion_ui.html").replace("__GH_TOKEN_JSON__", &safe_token_json)
+    LAN_COMPANION_UI_HTML.replace("__GH_TOKEN_JSON__", &safe_token_json)
 }
 
 // ---------------------------------------------------------------------------

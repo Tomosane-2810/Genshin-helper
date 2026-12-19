@@ -1,0 +1,25 @@
+[package]
+name = "gh-mobile"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Mobile native bridge (Android arm64-v8a JNI) reusing pure-Rust gh-core/gh-cv/gh-net/gh-hud."
+
+[lib]
+name = "gh_mobile"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gh-core.workspace = true
+gh-cv.workspace = true
+gh-net.workspace = true
+gh-hud = { path = "../gh-hud", default-features = false }
+ndarray.workspace = true
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"

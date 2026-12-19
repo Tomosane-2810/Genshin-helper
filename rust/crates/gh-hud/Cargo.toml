@@ -5,9 +5,13 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+default = ["win32-host"]
+win32-host = ["dep:gh-win32", "dep:windows"]
+
 [dependencies]
 gh-core.workspace = true
-gh-win32.workspace = true
+gh-win32 = { workspace = true, optional = true }
 tiny-skia.workspace = true
 cosmic-text.workspace = true
 image.workspace = true
@@ -17,6 +21,7 @@ thiserror.workspace = true
 
 [dependencies.windows]
 workspace = true
+optional = true
 features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
@@ -24,7 +29,7 @@ features = [
     "Win32_UI_WindowsAndMessaging",
 ]
 
-[dev-dependencies.windows]
+[target.'cfg(windows)'.dev-dependencies.windows]
 workspace = true
 features = [
     "Win32_System_Threading",

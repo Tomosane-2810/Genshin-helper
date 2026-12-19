@@ -151,9 +151,25 @@ pub const PAIMON_RECT_GAMEPAD_1080P: RectI32 = RectI32 {
     width: 57,
     height: 64,
 };
+/// Calibrated from real Mi Pad 6 Pro (`16:10`, 2 captures agreeing to < 1 px) in 1920-wide canvas.
+pub const MINIMAP_RECT_MOBILE_1080P: RectI32 = RectI32 {
+    x: 76,
+    y: 21,
+    width: 266,
+    height: 266,
+};
+pub const PAIMON_RECT_MOBILE_1080P: RectI32 = RectI32 {
+    x: 28,
+    y: 16,
+    width: 90,
+    height: 102,
+};
 /// Scale ratio of Genshin's Gamepad HUD elements relative to Desktop (`182 / 218 ~= 0.834862`).
 pub const GAMEPAD_HUD_SCALE: f64 =
     (MINIMAP_RECT_GAMEPAD_1080P.width as f64) / (MINIMAP_RECT_DESKTOP_1080P.width as f64);
+/// Scale ratio of Genshin's MobileTouch HUD elements relative to Desktop (`266 / 218 ~= 1.220183`).
+pub const MOBILE_HUD_SCALE: f64 =
+    (MINIMAP_RECT_MOBILE_1080P.width as f64) / (MINIMAP_RECT_DESKTOP_1080P.width as f64);
 
 pub const HDR_WHITE_LUMA_THRESHOLD: usize = 250;
 pub const HDR_CLIP_P95_THRESHOLD: f64 = 250.0;
@@ -211,6 +227,8 @@ impl UiLayout {
     pub fn hud_inset_x_canvas(&self) -> i32 {
         let base_x = if self.is_gamepad {
             MINIMAP_RECT_GAMEPAD_1080P.x
+        } else if self.minimap_rect_canvas.width == MINIMAP_RECT_MOBILE_1080P.width {
+            MINIMAP_RECT_MOBILE_1080P.x
         } else {
             MINIMAP_RECT_DESKTOP_1080P.x
         };
@@ -269,39 +287,85 @@ fn ultrawide_hud_inset_x_canvas(aspect: f64, canvas_w_exact: f64) -> i32 {
     (extra_canvas_w * ULTRAWIDE_INSET_X_RATIO).round_ties_even() as i32
 }
 
+/// HUD layout profile selecting baseline anchors and mobile display cutout safe insets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum UiLayoutProfile {
+    Desktop,
+    Gamepad,
+    /// Touch UI on Android/iOS (`safe_inset_*_px` in physical pixels from OS cutout/safe area).
+    /// shortcut: reuses Desktop 1080p minimap anchors + wider maybe-crop until Phase 1 real-device
+    /// fixtures calibrate exact mobile constants.
+    MobileTouch {
+        safe_inset_left_px: i32,
+        safe_inset_right_px: i32,
+    },
+}
+
 /// Computes Unity CanvasScaler (`ScaleWithScreenSize`, `1920x1080` Expand) UI geometry
-/// across 16:9, 21:9, 16:10, 4:3, 32:9, and Gamepad safe-area modes.
+/// across 16:9, 21:9, 16:10, 4:3, 32:9, Gamepad, and MobileTouch safe-area modes.
 pub fn compute_ui_layout(w: u32, h: u32, is_gamepad: bool) -> CoreResult<UiLayout> {
+    let profile = if is_gamepad {
+        UiLayoutProfile::Gamepad
+    } else {
+        UiLayoutProfile::Desktop
+    };
+    compute_ui_layout_for_profile(w, h, profile)
+}
+
+/// Computes UI layout geometry for an explicit [`UiLayoutProfile`].
+pub fn compute_ui_layout_for_profile(
+    w: u32,
+    h: u32,
+    profile: UiLayoutProfile,
+) -> CoreResult<UiLayout> {
     if w == 0 || h == 0 {
         return Err(CoreError::InvalidArgument(format!(
             "invalid frame dimensions: ({w}, {h})"
         )));
     }
 
+    let is_gamepad = matches!(profile, UiLayoutProfile::Gamepad);
+    let mobile_inset_left_px = match profile {
+        UiLayoutProfile::MobileTouch {
+            safe_inset_left_px, ..
+        } => safe_inset_left_px.max(0),
+        _ => 0,
+    };
+
     let fw = w as i32;
     let fh = h as i32;
     let aspect = (w as f64) / (h as f64);
 
-    let (scale_ui, canvas_w, canvas_h, inset_x_canvas) = if (aspect - REF_ASPECT_16_9).abs() <= 1e-6
-    {
-        (
-            h as f64 / REF_CANVAS_H as f64,
-            REF_CANVAS_W,
-            REF_CANVAS_H,
-            0,
-        )
-    } else if aspect > REF_ASPECT_16_9 {
-        let s = h as f64 / REF_CANVAS_H as f64;
-        let cw_exact = (w as f64) / s;
-        let inset = ultrawide_hud_inset_x_canvas(aspect, cw_exact);
-        (s, cw_exact as u32, REF_CANVAS_H, inset)
-    } else {
-        let s = w as f64 / REF_CANVAS_W as f64;
-        (s, REF_CANVAS_W, ((h as f64) / s) as u32, 0)
-    };
+    let (scale_ui, canvas_w, canvas_h, base_inset_x_canvas) =
+        if (aspect - REF_ASPECT_16_9).abs() <= 1e-6 {
+            (
+                h as f64 / REF_CANVAS_H as f64,
+                REF_CANVAS_W,
+                REF_CANVAS_H,
+                0,
+            )
+        } else if aspect > REF_ASPECT_16_9 {
+            let s = h as f64 / REF_CANVAS_H as f64;
+            let cw_exact = (w as f64) / s;
+            let inset = ultrawide_hud_inset_x_canvas(aspect, cw_exact);
+            (s, cw_exact as u32, REF_CANVAS_H, inset)
+        } else {
+            let s = w as f64 / REF_CANVAS_W as f64;
+            (s, REF_CANVAS_W, ((h as f64) / s) as u32, 0)
+        };
 
+    let mobile_inset_x_canvas = if mobile_inset_left_px > 0 {
+        ((mobile_inset_left_px as f64) / scale_ui.max(1e-9)).round_ties_even() as i32
+    } else {
+        0
+    };
+    let inset_x_canvas = base_inset_x_canvas.saturating_add(mobile_inset_x_canvas);
+
+    let is_mobile = matches!(profile, UiLayoutProfile::MobileTouch { .. });
     let base_minimap = if is_gamepad {
         MINIMAP_RECT_GAMEPAD_1080P
+    } else if is_mobile {
+        MINIMAP_RECT_MOBILE_1080P
     } else {
         MINIMAP_RECT_DESKTOP_1080P
     };
@@ -311,6 +375,8 @@ pub fn compute_ui_layout(w: u32, h: u32, is_gamepad: bool) -> CoreResult<UiLayou
     };
     let base_paimon = if is_gamepad {
         PAIMON_RECT_GAMEPAD_1080P
+    } else if is_mobile {
+        PAIMON_RECT_MOBILE_1080P
     } else {
         PAIMON_RECT_DESKTOP_1080P
     };
@@ -324,17 +390,27 @@ pub fn compute_ui_layout(w: u32, h: u32, is_gamepad: bool) -> CoreResult<UiLayou
     } else {
         canvas_w as f64
     };
+    let mobile_pad_x = if is_mobile {
+        (REF_CANVAS_W as f64 * 0.05) as i32
+    } else {
+        0
+    };
+    let mobile_pad_y = if is_mobile {
+        (REF_CANVAS_H as f64 * 0.04) as i32
+    } else {
+        0
+    };
     let paimon_maybe_canvas = RectI32 {
         x: inset_x_canvas,
         y: 0,
-        width: (maybe_ref_w * 0.10) as i32,
-        height: ((canvas_h as f64) * 0.10) as i32,
+        width: (maybe_ref_w * 0.10) as i32 + mobile_pad_x,
+        height: ((canvas_h as f64) * 0.10) as i32 + mobile_pad_y,
     };
     let minimap_maybe_canvas = RectI32 {
         x: inset_x_canvas,
         y: 0,
-        width: (maybe_ref_w * 0.18) as i32,
-        height: ((canvas_h as f64) * 0.22) as i32,
+        width: (maybe_ref_w * 0.18) as i32 + mobile_pad_x,
+        height: ((canvas_h as f64) * 0.22) as i32 + mobile_pad_y,
     };
 
     let uid_maybe_left = ((canvas_w as f64) * 0.88) as i32;
@@ -1322,5 +1398,47 @@ mod tests {
             corner_dark.data[y * corner_dark.stride..y * corner_dark.stride + 40].fill(0);
         }
         assert_eq!(detect_black_borders(corner_dark.as_view()), None);
+    }
+
+    #[test]
+    fn mobile_touch_layout_covers_tablet_and_cutout_phone() {
+        // Mi Pad 6 Pro (2880x1800, 16:10, no cutout)
+        let pad = compute_ui_layout_for_profile(
+            2880,
+            1800,
+            UiLayoutProfile::MobileTouch {
+                safe_inset_left_px: 0,
+                safe_inset_right_px: 0,
+            },
+        )
+        .expect("mipad layout");
+        let desktop_pad = compute_ui_layout(2880, 1800, false).expect("desktop 16:10");
+        assert_eq!(pad.aspect_label, AspectLabel::Ratio16x10);
+        assert_eq!(pad.minimap_rect_canvas, MINIMAP_RECT_MOBILE_1080P);
+        assert_eq!(pad.hud_inset_x_canvas(), 0);
+        assert!(pad.minimap_rect.width > desktop_pad.minimap_rect.width);
+        assert!(pad.minimap_maybe_rect.width > desktop_pad.minimap_maybe_rect.width);
+
+        // Phone (2400x1080, punch-hole left inset = 96px)
+        let phone = compute_ui_layout_for_profile(
+            2400,
+            1080,
+            UiLayoutProfile::MobileTouch {
+                safe_inset_left_px: 96,
+                safe_inset_right_px: 0,
+            },
+        )
+        .expect("phone layout");
+        let no_inset = compute_ui_layout_for_profile(
+            2400,
+            1080,
+            UiLayoutProfile::MobileTouch {
+                safe_inset_left_px: 0,
+                safe_inset_right_px: 0,
+            },
+        )
+        .expect("phone no inset");
+        assert_eq!(phone.minimap_rect.x - no_inset.minimap_rect.x, 96);
+        assert!(phone.paimon_rect.x > no_inset.paimon_rect.x);
     }
 }

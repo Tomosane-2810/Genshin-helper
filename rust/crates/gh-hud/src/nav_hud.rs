@@ -1,18 +1,22 @@
+#![cfg_attr(not(feature = "win32-host"), allow(dead_code, unused_imports))]
+
 //! 2-layer pre-baked `NavHudRenderer`, `SpringAngleSmoother`, `ScalarSmoother`,
 //! `CircularAngleSmoother`, Guide Card zoom modes (`cycle` / `compact` / `large`),
 //! and `NavMiniHud` Win32 layered host (`src/nav_hud.py`).
 
+use crate::build_rounded_rect_path;
 use crate::fonts::{FontWeightRole, HudFonts, TextAlign, TextEffect, TextStyle};
+#[cfg(feature = "win32-host")]
 use crate::layered::{
     LayeredHandler, LayeredWindowConfig, LayeredWindowCtx, LayeredWindowHost, WDA_REFRESH_MS,
 };
-use crate::toast::build_rounded_rect_path;
 use crate::{HudError, HudResult};
 use cosmic_text::{Ellipsize, Wrap};
 use gh_core::frame::RectI32;
 use gh_core::i18n::{get_language, t_lang};
 use gh_core::nav_controller::{NavGuidance, NavState};
 use gh_core::ui_layout::compute_ui_layout;
+#[cfg(feature = "win32-host")]
 use gh_win32::capture::WindowFinder;
 use image::codecs::gif::GifDecoder;
 use image::codecs::webp::WebPDecoder;
@@ -28,7 +32,9 @@ use tiny_skia::{
     FillRule, FilterQuality, LineCap, LineJoin, Mask, Paint, Path, PathBuilder, Pixmap,
     PixmapMut, PixmapPaint, PremultipliedColorU8, Stroke, Transform,
 };
+#[cfg(feature = "win32-host")]
 use windows::Win32::Foundation::{LPARAM, POINT, WPARAM};
+#[cfg(feature = "win32-host")]
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, PostMessageW, WM_APP};
 
 // ---------------------------------------------------------------------------
@@ -61,9 +67,13 @@ pub const POSITION_MODES: [&str; 5] = [
 ];
 pub const GUIDE_ZOOM_MODES: [&str; 3] = ["cycle", "compact", "large"];
 
+#[cfg(feature = "win32-host")]
 pub const WM_APP_UPDATE: u32 = WM_APP + 0x11; // 0x8011
+#[cfg(feature = "win32-host")]
 pub const WM_APP_HIDE: u32 = WM_APP + 0x12; // 0x8012
+#[cfg(feature = "win32-host")]
 pub const WM_APP_CLOSE: u32 = WM_APP + 0x13; // 0x8013
+#[cfg(feature = "win32-host")]
 pub const WM_APP_EDIT: u32 = WM_APP + 0x14; // 0x8014
 
 pub const TIMER_RENDER: usize = 101;
@@ -4049,14 +4059,26 @@ pub fn compute_hud_position(
     let (win_left, win_top, win_w, win_h) = match window_rect {
         Some(r) if r.width > 200 && r.height > 200 => (r.x, r.y, r.width, r.height),
         _ => {
+            #[cfg(feature = "win32-host")]
             let (sw, sh) = WindowFinder::get_screen_dimensions();
+            #[cfg(not(feature = "win32-host"))]
+            let (sw, sh) = (1920, 1080);
             (0, 0, if sw > 0 { sw } else { 1920 }, if sh > 0 { sh } else { 1080 })
         }
     };
 
     let (wa_left, wa_top, wa_right, wa_bottom) = match work_area {
         Some((l, t, r, b)) if r > l && b > t => (l, t, r, b),
-        _ => crate::layered::query_monitor_work_area(win_left + win_w / 2, win_top + win_h / 2),
+        _ => {
+            #[cfg(feature = "win32-host")]
+            {
+                crate::layered::query_monitor_work_area(win_left + win_w / 2, win_top + win_h / 2)
+            }
+            #[cfg(not(feature = "win32-host"))]
+            {
+                (win_left, win_top, win_left + win_w, win_top + win_h)
+            }
+        }
     };
 
     let cpos = norm_custom_pos(custom_pos);
@@ -4512,6 +4534,7 @@ impl NavHudOffscreen {
     }
 }
 
+#[cfg(feature = "win32-host")]
 struct NavHandler {
     shared: Arc<Mutex<NavHudShared>>,
     render_cv: Arc<Condvar>,
@@ -4532,6 +4555,7 @@ struct NavHandler {
     origin: Instant,
 }
 
+#[cfg(feature = "win32-host")]
 impl NavHandler {
     fn cursor_over_hud(&self) -> bool {
         let Some(rect) = self.last_hud_screen_rect else {
@@ -4914,6 +4938,7 @@ impl NavHandler {
     }
 }
 
+#[cfg(feature = "win32-host")]
 impl LayeredHandler for NavHandler {
     fn on_app_message(
         &mut self,
@@ -5036,6 +5061,7 @@ impl LayeredHandler for NavHandler {
 }
 
 /// Click-through, non-activating, per-pixel alpha Win32 layered Navigation Mini-HUD.
+#[cfg(feature = "win32-host")]
 pub struct NavMiniHud {
     host: LayeredWindowHost,
     shared: Arc<Mutex<NavHudShared>>,
@@ -5043,12 +5069,14 @@ pub struct NavMiniHud {
     image_cache: Arc<Mutex<NavHudImageCache>>,
 }
 
+#[cfg(feature = "win32-host")]
 impl Default for NavMiniHud {
     fn default() -> Self {
         Self::new(NavHudConfig::default())
     }
 }
 
+#[cfg(feature = "win32-host")]
 impl NavMiniHud {
     pub fn new(config: NavHudConfig) -> Self {
         let host = LayeredWindowHost::new(LayeredWindowConfig {
@@ -5809,7 +5837,7 @@ fn _unix_ms() -> u128 {
 // Comprehensive Deterministic Headless & Off-screen Win32 Tests
 // ---------------------------------------------------------------------------
 
-#[cfg(test)]
+#[cfg(all(test, feature = "win32-host"))]
 mod tests {
     use super::*;
     use crate::layered::{

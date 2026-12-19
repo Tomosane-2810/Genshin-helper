@@ -6,6 +6,7 @@ use cosmic_text::{
     Align, Attrs, Buffer, Color, Ellipsize, Family, FontSystem, Metrics, Shaping, Style,
     SwashCache, SwashContent, Weight, Wrap, fontdb,
 };
+#[cfg(feature = "win32-host")]
 use gh_win32::locale::detect_windows_locale_name;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -45,6 +46,7 @@ fn load_cached_font_files(
         .clone()
 }
 
+#[cfg(target_os = "windows")]
 const TARGET_FONT_FILES: [&str; 8] = [
     "segoeui.ttf",
     "seguisb.ttf",
@@ -56,6 +58,15 @@ const TARGET_FONT_FILES: [&str; 8] = [
     "seguisym.ttf",
 ];
 
+#[cfg(not(target_os = "windows"))]
+const TARGET_FONT_FILES: [&str; 4] = [
+    "Roboto-Regular.ttf",
+    "Roboto-Medium.ttf",
+    "Roboto-Bold.ttf",
+    "DroidSans.ttf",
+];
+
+#[cfg(target_os = "windows")]
 const CJK_FONT_FILES: [&str; 6] = [
     "YuGothR.ttc",
     "YuGothM.ttc",
@@ -63,6 +74,13 @@ const CJK_FONT_FILES: [&str; 6] = [
     "meiryo.ttc",
     "meiryob.ttc",
     "msgothic.ttc",
+];
+
+#[cfg(not(target_os = "windows"))]
+const CJK_FONT_FILES: [&str; 3] = [
+    "NotoSansCJK-Regular.ttc",
+    "NotoSansCJK-Bold.ttc",
+    "DroidSansFallback.ttf",
 ];
 
 #[inline]
@@ -212,10 +230,15 @@ impl HudFonts {
     /// falling back to `load_system_fonts()` only if no target font loaded.
     /// CJK/Japanese fonts are loaded lazily when `locale` starts with `"ja"` or text contains CJK/Kana.
     pub fn new() -> Self {
-        let windir = std::env::var_os("WINDIR")
+        #[cfg(target_os = "windows")]
+        let fonts_dir = std::env::var_os("WINDIR")
             .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
-        let fonts_dir = windir.join("Fonts");
+            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
+            .join("Fonts");
+        #[cfg(target_os = "android")]
+        let fonts_dir = PathBuf::from("/system/fonts");
+        #[cfg(not(any(target_os = "windows", target_os = "android")))]
+        let fonts_dir = PathBuf::from("/usr/share/fonts");
 
         let mut db = fontdb::Database::new();
         let cached_fonts = load_cached_font_files(&TARGET_FONT_BYTES_CACHE, &fonts_dir, &TARGET_FONT_FILES);
@@ -228,7 +251,10 @@ impl HudFonts {
             }
         }
 
+        #[cfg(feature = "win32-host")]
         let locale = detect_windows_locale_name().unwrap_or_else(|| "en-US".to_owned());
+        #[cfg(not(feature = "win32-host"))]
+        let locale = "en-US".to_owned();
         let mut cjk_loaded = false;
         if locale.to_ascii_lowercase().starts_with("ja") {
             let cjk_fonts = load_cached_font_files(&CJK_FONT_BYTES_CACHE, &fonts_dir, &CJK_FONT_FILES);
@@ -258,6 +284,8 @@ impl HudFonts {
 
         let sans_serif_family = if loaded_families.contains("Segoe UI") {
             "Segoe UI".to_owned()
+        } else if loaded_families.contains("Roboto") {
+            "Roboto".to_owned()
         } else if loaded_families.contains("Arial") {
             "Arial".to_owned()
         } else if loaded_families.contains("Tahoma") {
@@ -267,7 +295,7 @@ impl HudFonts {
                 .iter()
                 .next()
                 .cloned()
-                .unwrap_or_else(|| "Segoe UI".to_owned())
+                .unwrap_or_else(|| "sans-serif".to_owned())
         };
         db.set_sans_serif_family(&sans_serif_family);
 
@@ -1015,6 +1043,7 @@ mod tests {
         (count, bounds)
     }
 
+    #[cfg(target_os = "windows")]
     #[test]
     fn targeted_windows_font_load_avoids_system_scan() {
         let fonts = HudFonts::new();

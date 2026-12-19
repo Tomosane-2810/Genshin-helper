@@ -70,6 +70,7 @@ BINARY_SKIP_AUTH_SUFFIXES = {
     ".npz",
     ".npy",
     ".zip",
+    ".apk",
     # Media (docs/media is ~33 MB): the cookie/token regex alone took ~2 s on these. Path, UID,
     # USERPROFILE and private-key checks still scan every byte of them.
     ".gif",

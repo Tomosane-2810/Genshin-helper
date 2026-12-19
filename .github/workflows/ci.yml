@@ -116,3 +116,36 @@ jobs:
         run: |
           $env:PYTHONUTF8 = "1"
           python scripts/collect_licenses.py --cargo-manifest rust/Cargo.toml --strict
+
+  android-verify:
+    name: Android Cross-Platform Core Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/../gh-cargo-target
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          components: clippy
+          targets: aarch64-linux-android
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: "rust -> ../../gh-cargo-target"
+
+      - name: Clippy cross-platform crates and headless gh-hud
+        run: |
+          cargo clippy --manifest-path rust/Cargo.toml -p gh-core -p gh-cv -p gh-net -p gh-mobile --all-targets -- -D warnings
+          cargo clippy --manifest-path rust/Cargo.toml -p gh-hud --no-default-features --all-targets -- -D warnings
+
+      - name: Check gh-mobile for aarch64-linux-android
+        run: cargo check --manifest-path rust/Cargo.toml -p gh-mobile --target aarch64-linux-android
+
+      - name: Test gh-mobile pure-Rust engine logic
+        run: cargo test --manifest-path rust/Cargo.toml -p gh-mobile --lib

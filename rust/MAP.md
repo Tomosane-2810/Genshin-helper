@@ -2,6 +2,7 @@
 
 > Single source of truth for wave progress, unit ownership, and exit gates across `/teamwork` sessions.
 > Full architecture, HTTP/WS/Native-Messaging contracts, invariants, and crate pins live in [docs/rust-migration-plan.md](../docs/rust-migration-plan.md).
+> Post-cutover additions: `gh-sim` (dev-only offline replay/QA harness) and `gh-mobile` (Android `arm64-v8a` JNI bridge, `mobile/android/`).
 
 ## Global Invariants (Quick Reminder for Every Worker)
 - **Untouched**: `extension/**` (100% immutable), `scratch/**` (preserve all offline fixtures). Legacy Python runtime is archived at tag `v5.4.0-python-final` (`940543f`) and retired post-cutover (`Test-Path src == False`).

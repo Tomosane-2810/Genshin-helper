@@ -4,6 +4,7 @@
 //! and fade timeline state (`ToastTimeline`, `ToastStateMachine`) from the lazy Win32 host
 //! (`HudToastOverlay` built on `LayeredWindowHost`).
 
+use crate::build_rounded_rect_path;
 use crate::fonts::{FontWeightRole, HudFonts, TextAlign, TextEffect, TextStyle};
 use crate::layered::{
     LayeredHandler, LayeredWindowConfig, LayeredWindowCtx, LayeredWindowHost,
@@ -484,43 +485,6 @@ pub fn render_toast_pixmap(
     }
 
     Ok(pixmap)
-}
-
-pub(crate) fn build_rounded_rect_path(
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    radius: f32,
-) -> Option<Path> {
-    if w <= 0.0 || h <= 0.0 {
-        return None;
-    }
-    let r = radius.clamp(0.0, (w * 0.5).min(h * 0.5));
-    let mut pb = PathBuilder::new();
-    if r <= 0.01 {
-        pb.move_to(x, y);
-        pb.line_to(x + w, y);
-        pb.line_to(x + w, y + h);
-        pb.line_to(x, y + h);
-        pb.close();
-        return pb.finish();
-    }
-    let k = 0.552_284_8 * r;
-    let x1 = x + w;
-    let y1 = y + h;
-
-    pb.move_to(x + r, y);
-    pb.line_to(x1 - r, y);
-    pb.cubic_to(x1 - r + k, y, x1, y + r - k, x1, y + r);
-    pb.line_to(x1, y1 - r);
-    pb.cubic_to(x1, y1 - r + k, x1 - r + k, y1, x1 - r, y1);
-    pb.line_to(x + r, y1);
-    pb.cubic_to(x + r - k, y1, x, y1 - r + k, x, y1 - r);
-    pb.line_to(x, y + r);
-    pb.cubic_to(x, y + r - k, x + r - k, y, x + r, y);
-    pb.close();
-    pb.finish()
 }
 
 struct ToastHandler {

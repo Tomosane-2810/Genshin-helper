@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="gh_bg">#151923</color>
+    <color name="gh_panel">#1A1E28</color>
+    <color name="gh_panel2">#242A39</color>
+    <color name="gh_gold">#D3BC8E</color>
+    <color name="gh_fg">#F2ECE0</color>
+    <color name="gh_muted">#B8AF9E</color>
+    <color name="gh_ok">#52C4A0</color>
+    <color name="gh_warn">#E0AB58</color>
+    <color name="gh_err">#EE827D</color>
+</resources>

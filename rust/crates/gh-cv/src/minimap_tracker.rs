@@ -40,7 +40,10 @@ use gh_core::frame::{FrameView, PixelFormat, RectI32};
 use gh_core::multimap::{FloorOverlayRecord, MultimapDb};
 use gh_core::npz::{NpyArray, NpyData, NpzArchive};
 use gh_core::traits::UndergroundOverlaySource;
-use gh_core::ui_layout::{GAMEPAD_HUD_SCALE, UiLayout, compute_ui_layout, detect_hdr_clipping};
+use gh_core::ui_layout::{
+    GAMEPAD_HUD_SCALE, MOBILE_HUD_SCALE, UiLayout, UiLayoutProfile, compute_ui_layout,
+    compute_ui_layout_for_profile, detect_hdr_clipping,
+};
 use ndarray::{Array2, Array3, ArrayView2, ArrayView3, s};
 use rustfft::num_complex::Complex;
 use serde::{Deserialize, Serialize};
@@ -69,6 +72,7 @@ pub const ZOOM_CITY: &str = "city";
 /// rounding at 1440p shifts the crop center an additional `+0.50 px` in X.
 pub const MINIMAP_PIVOT_DESKTOP_1080P: (f64, f64) = (168.0, 124.70);
 pub const MINIMAP_PIVOT_GAMEPAD_1080P: (f64, f64) = (208.0, 136.0);
+pub const MINIMAP_PIVOT_MOBILE_1080P: (f64, f64) = (209.0, 154.2);
 
 /// Dual-space phase-correlate keyframe promotion threshold (in phase-grid pixels).
 /// Smaller shifts keep correlating against the locked keyframe to prevent cumulative
@@ -2092,6 +2096,7 @@ pub struct HybridMinimapTracker {
     paimon_hidden_live_streak: u8,
     paimon_hidden_live_since_ts: Option<f64>,
     layout_cache: HashMap<(u32, u32, bool), UiLayout>,
+    layout_profile_override: Option<UiLayoutProfile>,
     hud_frame_size: Option<(u32, u32, bool)>,
     active_gamepad_hud: bool,
     last_gamepad_hint: Option<bool>,
@@ -2252,6 +2257,7 @@ impl HybridMinimapTracker {
             paimon_hidden_live_streak: 0,
             paimon_hidden_live_since_ts: None,
             layout_cache: HashMap::new(),
+            layout_profile_override: None,
             hud_frame_size: None,
             active_gamepad_hud: false,
             last_gamepad_hint: None,
@@ -2857,6 +2863,11 @@ impl HybridMinimapTracker {
         let pm_crop = crop_frame_view_gray(hud_view, pmx, pmy, pmw, pmh);
         let eff_scale = if is_gamepad {
             lay.scale_ui * GAMEPAD_HUD_SCALE
+        } else if matches!(
+            self.layout_profile_override,
+            Some(UiLayoutProfile::MobileTouch { .. })
+        ) {
+            lay.scale_ui * MOBILE_HUD_SCALE
         } else {
             lay.scale_ui
         };
@@ -2994,12 +3005,24 @@ impl HybridMinimapTracker {
         )
     }
 
+    /// Overrides the HUD layout profile (e.g. `UiLayoutProfile::MobileTouch` with display cutout insets).
+    pub fn set_layout_profile(&mut self, profile: Option<UiLayoutProfile>) {
+        if self.layout_profile_override != profile {
+            self.layout_profile_override = profile;
+            self.layout_cache.clear();
+            self.hud_frame_size = None;
+        }
+    }
+
     fn get_layout(&mut self, frame_w: u32, frame_h: u32, gamepad_mode: bool) -> CvResult<UiLayout> {
         let key = (frame_w, frame_h, gamepad_mode);
         if let Some(&lay) = self.layout_cache.get(&key) {
             return Ok(lay);
         }
-        let lay = compute_ui_layout(frame_w, frame_h, gamepad_mode)?;
+        let lay = match self.layout_profile_override {
+            Some(p) if !gamepad_mode => compute_ui_layout_for_profile(frame_w, frame_h, p)?,
+            _ => compute_ui_layout(frame_w, frame_h, gamepad_mode)?,
+        };
         self.layout_cache.insert(key, lay);
         Ok(lay)
     }
@@ -7833,8 +7856,12 @@ impl HybridMinimapTracker {
         let mut p_score = pm_res.score;
         let mut paimon_phys_xy = pm_res.phys_xy;
 
+        let is_mobile_profile = matches!(
+            self.layout_profile_override,
+            Some(UiLayoutProfile::MobileTouch { .. })
+        );
         // Case A (post-bootstrap): auto-detect Desktop <-> Gamepad HUD switches from Paimon ROI.
-        if self.has_paimon_tpl && p_score < self.config.paimon_thresh {
+        if !is_mobile_profile && self.has_paimon_tpl && p_score < self.config.paimon_thresh {
             let should_probe_alt = self.paimon_missing_streak < PAIMON_MISSING_ALT_PROBE_INITIAL
                 || self
                     .paimon_missing_streak
@@ -7911,14 +7938,27 @@ impl HybridMinimapTracker {
         let cy = (my + self.cal_dy_px)
             .clamp(0, (hud_hh.saturating_sub(mh)) as i32) as usize;
 
-        self.pivot_offset_frac = Self::compute_pivot_offset_frac(
-            cur_gp,
-            lay.scale_ui,
-            lay.hud_inset_x_canvas(),
-            (self.cal_dx_px, self.cal_dy_px),
-            (cx, cy),
-            (mw, mh),
-        );
+        self.pivot_offset_frac = if is_mobile_profile && !cur_gp && mw > 0 && mh > 0 {
+            let piv_x_edge = (MINIMAP_PIVOT_MOBILE_1080P.0 + lay.hud_inset_x_canvas() as f64)
+                * lay.scale_ui
+                + self.cal_dx_px as f64;
+            let piv_y_edge = MINIMAP_PIVOT_MOBILE_1080P.1 * lay.scale_ui + self.cal_dy_px as f64;
+            let crop_cx_edge = cx as f64 + 0.5 * mw as f64;
+            let crop_cy_edge = cy as f64 + 0.5 * mh as f64;
+            (
+                ((piv_x_edge - crop_cx_edge) / mw as f64).clamp(-0.08, 0.08),
+                ((piv_y_edge - crop_cy_edge) / mh as f64).clamp(-0.08, 0.08),
+            )
+        } else {
+            Self::compute_pivot_offset_frac(
+                cur_gp,
+                lay.scale_ui,
+                lay.hud_inset_x_canvas(),
+                (self.cal_dx_px, self.cal_dy_px),
+                (cx, cy),
+                (mw, mh),
+            )
+        };
 
         let (mm_gray_opt, mm_bgr_opt) = crop_frame_view_gray_and_bgr(hud_view, cx, cy, mw, mh);
 

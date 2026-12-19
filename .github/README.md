@@ -1,96 +1,96 @@
 <div align="center">
   <img src="../extension/icons/icon128.png" alt="Genshin-Helper Icon" width="84" height="84" />
   <h1>Genshin-Helper — Android Port (WIP)</h1>
-  <p><strong>Port lõi Computer Vision thụ động (Pure-Rust) của <a href="https://github.com/tuanminh26596/Genshin-helper">Genshin-Helper</a> sang Android (<code>arm64-v8a</code>)</strong></p>
+  <p><strong>Porting the 100% passive Pure-Rust Computer Vision core of <a href="https://github.com/tuanminh26596/Genshin-helper">Genshin-Helper</a> to Android (<code>arm64-v8a</code>)</strong></p>
   <p>
     <img src="https://img.shields.io/badge/platform-Android%20arm64--v8a%20(API%2029%2B)-22c55e?style=flat-square" alt="Android arm64-v8a API 29+" />
     <img src="https://img.shields.io/badge/status-WIP-f59e0b?style=flat-square" alt="WIP" />
     <a href="../LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="MIT License" /></a>
   </p>
   <p>
-    <em>Tài liệu bản Windows PC gốc: <a href="../README.md">English</a> · <a href="../README.vi.md">Tiếng Việt</a> · <a href="../README.ja.md">日本語</a> · <a href="../README.ru.md">Русский</a></em>
+    <em>Upstream Windows PC documentation: <a href="../README.md">English</a> · <a href="../README.vi.md">Tiếng Việt</a> · <a href="../README.ja.md">日本語</a> · <a href="../README.ru.md">Русский</a></em>
   </p>
 </div>
 
 ---
 
-## 1. Mục tiêu của fork này
+## 1. Goal of This Fork
 
-Dự án này là nhánh phát triển **bản Android (`arm64-v8a`, Android 10 / API 29+)** dựa trên mã nguồn Pure-Rust của [tuanminh26596/Genshin-helper](https://github.com/tuanminh26596/Genshin-helper), tái sử dụng trực tiếp các crate cốt lõi (`gh-core`, `gh-cv`, `gh-net`, `gh-hud` headless) thông qua lớp cầu nối JNI mỏng (`gh-mobile`) và ứng dụng Kotlin native (`mobile/android/`).
+This fork brings **Android (`arm64-v8a`, Android 10 / API 29+)** support to [tuanminh26596/Genshin-helper](https://github.com/tuanminh26596/Genshin-helper) by reusing the shared pure-Rust crates (`gh-core`, `gh-cv`, `gh-net`, headless `gh-hud`) through a thin JNI bridge (`gh-mobile`) and a native Kotlin shell (`mobile/android/`).
 
-Nguyên tắc cốt lõi vẫn giữ nguyên: **100% Passive Computer Vision** — không root, không đọc/ghi bộ nhớ game, không `AccessibilityService`, không giả lập thao tác chạm, và không thu thập cookie HoYoLAB.
-
----
-
-## 2. Trạng thái hiện tại
-
-### Đã hoạt động
-- **Bản đồ HoYoLAB tích hợp (tab `Map`):** mở trực tiếp HoYoLAB Interactive Map trong Android `WebView`, giao tiếp trực tiếp với Rust qua `@JavascriptInterface` (`GHMobileBridge`, không mở cổng localhost TCP).
-- **Tracking vị trí live trên bản đồ:**
-  - Chụp màn hình thụ động qua `MediaProjection` (chỉ cắt vùng minimap góc trên-trái ở ~15 Hz, tự hạ về 2 Hz khi tắt màn hình).
-  - Đồng bộ tự động khi mở bản đồ lớn M-Map (~2 Hz), nhận diện tầng ngầm (`floor_id`), và tự thích ứng xoay màn hình / vùng tai thỏ (`DisplayCutout`).
-- **Mini-HUD nổi & Live Radar nổi:** thanh điều khiển kéo thả tự do (`SYSTEM_ALERT_WINDOW`) + cửa sổ Live Radar vẽ tile bản đồ thật trên luồng nền (không chặn UI thread).
-- **Tải dữ liệu bản đồ ngay trong app:** đồng bộ bộ dữ liệu bản đồ HoYoLAB vào sandbox riêng của ứng dụng.
-- **Build & CI hygiene:** script `scripts/build_android.ps1` tự động `--remap-path-prefix` + kiểm tra rò rỉ đường dẫn cá nhân (`scripts/audit_release.py`), kèm job CI `android-verify`.
-
-### Lỗi đang tồn tại (WIP)
-- **Chưa lấy được danh sách pin từ HoYoLAB:** WebView đã mở được bản đồ và nhận vị trí tracking, nhưng luồng lấy/đồng bộ pin từ HoYoLAB sang Mini-HUD & Radar hiện vẫn lỗi (đang để theo dõi và sửa ở bước tiếp theo).
-- **Chưa hiệu chuẩn đầy đủ tọa độ HUD cho mọi máy Android:** `UiLayoutProfile::MobileTouch` hiện tái sử dụng tạm anchor Desktop 1080p, cần ảnh chụp thực tế trên các độ phân giải điện thoại/tablet khác nhau để tinh chỉnh.
-
-### Chưa có trên Android (so với bản Windows PC gốc)
-- AppSample & Kongying Tavern (tạm khóa chỉ HoYoLAB ở v1).
-- Route Center (tuyến farm), Cross-Map Importer, Paimon.moe Wish Import, Low-RAM LAN UI, LAN Companion phát sang máy khác, âm thanh Liyue SFX, và đa ngôn ngữ cho màn hình `Control`.
+The core design rule stays unchanged: **100% Passive Computer Vision** — no root, no game memory reads/writes, no `AccessibilityService`, no simulated touch input, and no HoYoLAB cookie extraction.
 
 ---
 
-## 3. Cấu trúc mã nguồn Android
+## 2. Current Status
 
-| Thành phần | Đường dẫn | Vai trò |
+### Working
+- **Embedded HoYoLAB Map (`Map` tab):** opens the official HoYoLAB Interactive Map inside Android `WebView`, communicating directly with Rust via `@JavascriptInterface` (`GHMobileBridge`, no localhost TCP server).
+- **Live position tracking on the map:**
+  - Passive screen capture via `MediaProjection` (crops only the top-left minimap region at ~15 Hz; drops to 2 Hz when the screen is off).
+  - Automatic M-Map sync (~2 Hz) with underground floor detection (`floor_id`), orientation handling, and `DisplayCutout` safe-inset support.
+- **Floating Mini-HUD & Live Radar:** draggable `SYSTEM_ALERT_WINDOW` pill + off-UI-thread Live Radar rendering real map tiles.
+- **In-app dataset sync:** downloads HoYoLAB map datasets into the app's private sandbox directory.
+- **Build & CI hygiene:** `scripts/build_android.ps1` applies `--remap-path-prefix` + runs `scripts/audit_release.py`, alongside the `android-verify` CI job.
+
+### Known Issues (WIP)
+- **Pin fetching/syncing from HoYoLAB is not working yet:** the WebView map loads and tracks live position, but fetching/syncing pins from HoYoLAB to the Mini-HUD and Radar is still broken and left for the next fix.
+- **Mobile HUD layout calibration is incomplete:** `UiLayoutProfile::MobileTouch` currently reuses Desktop 1080p baseline anchors and still needs real-device screenshots across phone/tablet resolutions.
+
+### Not Yet on Android (vs. Upstream Windows PC)
+- AppSample & Kongying Tavern (temporarily locked to HoYoLAB only in v1).
+- Route Center, Cross-Map Importer, Paimon.moe Wish Import, Low-RAM LAN UI, LAN Companion host, Liyue SFX audio cues, and localized UI strings for `MainActivity`.
+
+---
+
+## 3. Android Source Layout
+
+| Component | Path | Purpose |
 | --- | --- | --- |
-| Rust Mobile Engine & JNI | `rust/crates/gh-mobile/` | Bọc `gh-core`/`gh-cv`/`gh-net`/`gh-hud` (2 luồng `rayon`, 20 tile LRU, zero-copy `ByteBuffer` JNI) |
-| Headless HUD Renderer | `rust/crates/gh-hud/` | Feature `win32-host` tách rời Win32 để chạy `HeadlessRadarRenderer` trên Android |
-| Service chụp màn hình | `mobile/android/.../CaptureForegroundService.kt` | `MediaProjection`, crop minimap ~15 Hz, M-Map ~2 Hz, xoay màn hình, render Radar ngoài UI thread |
-| Overlay nổi | `mobile/android/.../FloatingOverlayController.kt` | Mini-HUD kéo thả & Live Radar nổi |
-| Bản đồ WebView | `mobile/android/.../WebMapController.kt` + `mobile_bridge_shim.js` | Nạp HoYoLAB + script `extension/` nguyên bản (copy lúc build), khóa origin `GHMobileBridge` |
-| Màn hình chính | `mobile/android/.../MainActivity.kt` | 2 tab `Control` \| `Map`, cấp quyền, sync data, gợi ý thiết lập Xiaomi/HyperOS |
-| Script build APK | `scripts/build_android.ps1` | Cross-compile `libgh_mobile.so` (`aarch64-linux-android`) + audit + Gradle `assembleDebug`/`assembleRelease` |
+| Rust Mobile Engine & JNI | `rust/crates/gh-mobile/` | Wraps `gh-core`/`gh-cv`/`gh-net`/`gh-hud` (2 `rayon` threads, 20-tile LRU, zero-copy `ByteBuffer` JNI) |
+| Headless HUD Renderer | `rust/crates/gh-hud/` | `win32-host` feature gate decoupling Win32 so `HeadlessRadarRenderer` runs on Android |
+| Capture Service | `mobile/android/.../CaptureForegroundService.kt` | `MediaProjection`, ~15 Hz minimap crop, ~2 Hz M-Map check, rotation resize, off-UI-thread Radar rendering |
+| Floating Overlays | `mobile/android/.../FloatingOverlayController.kt` | Draggable Mini-HUD pill & Live Radar overlay |
+| WebView Map Bridge | `mobile/android/.../WebMapController.kt` + `mobile_bridge_shim.js` | Loads HoYoLAB + unmodified `extension/` scripts (copied at build time), origin-gated `GHMobileBridge` |
+| Main UI | `mobile/android/.../MainActivity.kt` | 2-tab `Control` \| `Map` screen, permissions, dataset sync, Xiaomi/HyperOS setup tip |
+| APK Build Script | `scripts/build_android.ps1` | Cross-compiles `libgh_mobile.so` (`aarch64-linux-android`) + audit + Gradle `assembleDebug`/`assembleRelease` |
 
 ---
 
-## 4. Cách build APK (Windows)
+## 4. Building the APK (Windows)
 
-Yêu cầu: Rust (`aarch64-linux-android` target), JDK 17, Android SDK API 35 & NDK r27+, và cấu hình `CARGO_TARGET_DIR` ngoài `rust/target/` (qua `/.cargo/config.toml`).
+Prerequisites: Rust (`aarch64-linux-android` target), JDK 17, Android SDK API 35 & NDK r27+, and an external `CARGO_TARGET_DIR` outside `rust/target/` (via `/.cargo/config.toml`).
 
 ```powershell
 $env:ANDROID_HOME = 'E:\Android\Sdk'
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_android.ps1
 ```
 
-APK đầu ra: `mobile/android/app/build/outputs/apk/debug/app-debug.apk` (thêm `-Release` để build bản release).
+Output APK: `mobile/android/app/build/outputs/apk/debug/app-debug.apk` (pass `-Release` for a release build).
 
 ---
 
-## 5. Cài đặt & chạy thử trên máy Android
+## 5. Installing & Testing on Android
 
-1. Cài `app-debug.apk` (qua `adb install -r` hoặc copy sang máy).
-2. *(Nếu dùng Xiaomi / Redmi / POCO / HyperOS)* Bấm **Open App Settings** trong app → bật **Display pop-up windows while running in the background** và đặt **Battery → No restrictions**.
-3. Trong tab **Control**:
-   - Bấm **1. Grant Floating Overlay Permission** để cấp quyền hiển thị trên ứng dụng khác.
-   - Bấm **2. Download / Sync HoYoLAB Map Data** và đợi trạng thái `READY`.
-   - Bấm **3. Start Tracking** → chọn **Toàn màn hình (Entire screen)**.
-4. Mở **Genshin Impact** để xem tracking trực tiếp trên HUD/Radar và tab **Map**.
-
----
-
-## 6. An toàn & Quyền riêng tư
-
-- **100% Passive CV:** chỉ dùng `MediaProjection` + `SYSTEM_ALERT_WINDOW` chuẩn Android; không chạm bộ nhớ game, không giả lập input.
-- **Không telemetry & không sao lưu cloud:** `android:allowBackup="false"`, `android:usesCleartextTraffic="false"`, ảnh chụp màn hình chỉ xử lý trên RAM và giải phóng ngay.
-- **Cookie HoYoLAB ở nguyên trong WebView:** Rust không đọc hay trích xuất cookie/mật khẩu.
+1. Install `app-debug.apk` (via `adb install -r` or by copying it to your device).
+2. *(Xiaomi / Redmi / POCO / HyperOS)* Tap **Open App Settings** inside the app → enable **Display pop-up windows while running in the background** and set **Battery → No restrictions**.
+3. On the **Control** tab:
+   - Tap **1. Grant Floating Overlay Permission**.
+   - Tap **2. Download / Sync HoYoLAB Map Data** and wait for `READY`.
+   - Tap **3. Start Tracking** → choose **Entire screen**.
+4. Launch **Genshin Impact** to verify live tracking on the HUD/Radar and the **Map** tab.
 
 ---
 
-## 7. Bản quyền & Ghi công
+## 6. Safety & Privacy
 
-- Dự án gốc: [tuanminh26596/Genshin-helper](https://github.com/tuanminh26596/Genshin-helper) (MIT License).
-- Chi tiết giấy phép thư viện bên thứ 3 và miễn trừ IP HoYoverse: xem [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) và [SECURITY.md](../SECURITY.md).
+- **100% Passive CV:** uses only standard Android `MediaProjection` and `SYSTEM_ALERT_WINDOW` APIs; zero game memory access and zero synthetic input.
+- **No telemetry & no cloud backup:** `android:allowBackup="false"`, `android:usesCleartextTraffic="false"`; screen frames are processed in RAM and discarded immediately.
+- **HoYoLAB cookies stay inside `WebView`:** Rust never reads or extracts cookies or credentials.
+
+---
+
+## 7. License & Attribution
+
+- Upstream project: [tuanminh26596/Genshin-helper](https://github.com/tuanminh26596/Genshin-helper) (MIT License).
+- Third-party dependency licenses and HoYoverse IP disclaimers: see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) and [SECURITY.md](../SECURITY.md).
